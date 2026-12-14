@@ -1,0 +1,81 @@
+server:
+  port: ${KANBAN_PORT:8080}
+  shutdown: graceful
+  # NF4: ヘッダ + ボディ併せて 1 MB 上限（ボディは PayloadSizeLimitFilter で強制）
+  max-http-request-header-size: 1MB
+  tomcat:
+    max-swallow-size: 1MB
+    max-http-form-post-size: 1MB
+
+spring:
+  application:
+    name: kanban
+  lifecycle:
+    timeout-per-shutdown-phase: 5s
+  jackson:
+    default-property-inclusion: non_null
+    time-zone: UTC
+  servlet:
+    multipart:
+      max-request-size: 1MB
+      max-file-size: 1MB
+  # 既定（kanban.persistence=json）では DB 自動設定を丸ごと無効化する。
+  # JPA / H2 の依存はクラスパスに載るだけで、起動コスト・コネクション・テーブルは作らない。
+  # RDB へ切り替えるには下位の h2 プロファイルを有効にする（docs/KanbanH2JpaPersistence.md）。
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration
+      - org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration
+      - org.springframework.boot.data.jpa.autoconfigure.DataJpaRepositoriesAutoConfiguration
+
+kanban:
+  data-file: ${KANBAN_DATA:kanban-data.json}
+  board-name: My Board
+  schema-version: 1
+  max-request-body-size: 1MB
+  persistence: ${KANBAN_PERSISTENCE:json}
+  import-from-json: true
+  default-columns:
+    - 未着手
+    - 進行中
+    - 完了
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+
+---
+# RDB 永続化（設計 11 の拡張点 = v2 相当）。
+#   起動: .\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=h2
+#         または SPRING_PROFILES_ACTIVE=h2 java -jar target\kanban-...jar
+# 空の DB なら既存 kanban-data.json を自動で取り込む（kanban.import-from-json）。
+spring:
+  config:
+    activate:
+      on-profile: h2
+  autoconfigure:
+    exclude: []
+  datasource:
+    url: ${KANBAN_DB:jdbc:h2:file:./kanban-db}
+    username: ${KANBAN_DB_USER:sa}
+    password: ${KANBAN_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        jdbc:
+          batch_size: 50
+        order_updates: true
+
+kanban:
+  persistence: h2
+

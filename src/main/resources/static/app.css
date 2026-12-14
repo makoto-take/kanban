@@ -1,0 +1,164 @@
+/* カンバン SPA（詳細設計 8.）。ビルド工程なし・CSS 単体。 */
+:root {
+  --bg: #f4f5f7;
+  --column: #ebecf0;
+  --card: #ffffff;
+  --ink: #172b4d;
+  --muted: #5e6c84;
+  --line: #d6dae1;
+  --accent: #026aa7;
+  --danger: #bf2600;
+  --urgent: #e5493a;
+  --high: #e8790c;
+  --medium: #2f7fd4;
+  --low: #7a8699;
+  --radius: 8px;
+  --shadow: 0 1px 2px rgba(9, 30, 66, .18);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font: 14px/1.45 system-ui, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.toolbar h1 { font-size: 18px; margin: 0; }
+.toolbar .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+button, select, input, textarea {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+  background: #fff;
+}
+
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.danger { color: var(--danger); }
+button.icon { padding: 4px 8px; border: none; background: transparent; }
+
+#search { min-width: 220px; }
+.version { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.board {
+  flex: 1;
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  align-items: flex-start;
+}
+
+.column {
+  background: var(--column);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  width: 292px;
+  min-width: 292px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.column header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  font-weight: 600;
+}
+
+.column header .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.column header .wip { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.column header .wip.over { color: var(--danger); font-weight: 700; }
+
+.column .cards {
+  padding: 0 8px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  min-height: 34px;
+}
+
+.column footer { padding: 6px 8px 10px; }
+.column footer button { width: 100%; border-style: dashed; color: var(--muted); }
+
+.card {
+  background: var(--card);
+  border-left: 4px solid transparent;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 8px 10px;
+  cursor: grab;
+  position: relative;
+}
+
+.card.dragging { opacity: .35; }
+.card.urgent { border-left-color: var(--urgent); }
+.card.high { border-left-color: var(--high); }
+.card.medium { border-left-color: var(--medium); }
+.card.low { border-left-color: var(--low); }
+
+.card .title { font-weight: 600; }
+.card .meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.card .label { background: #e4f0f8; color: #09568c; border-radius: 4px; padding: 1px 6px; }
+.card .due.overdue { color: var(--danger); font-weight: 700; }
+
+.drop-line {
+  height: 4px;
+  background: var(--accent);
+  border-radius: 2px;
+  margin: 0 2px;
+}
+
+.column.drop-target { outline: 2px dashed var(--accent); outline-offset: -4px; }
+
+.statusbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  background: #fff;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.statusbar.error { color: var(--danger); }
+
+dialog {
+  border: none;
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(9, 30, 66, .3);
+  padding: 16px 18px;
+  width: min(520px, 92vw);
+}
+
+dialog::backdrop { background: rgba(9, 30, 66, .45); }
+dialog h2 { margin: 0 0 10px; font-size: 16px; }
+dialog label { display: block; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
+dialog input, dialog textarea, dialog select { width: 100%; margin-top: 4px; }
+dialog .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+dialog menu { display: flex; justify-content: flex-end; gap: 8px; margin: 12px 0 0; padding: 0; }
+.error { color: var(--danger); min-height: 1.2em; margin: 6px 0 0; font-size: 12px; }

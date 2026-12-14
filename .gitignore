@@ -1,0 +1,11 @@
+target/
+.build/
+kanban-data.json
+kanban-db.mv.db
+kanban-db.trace.db
+*.iml
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/modules.xml
+out/
+*.log

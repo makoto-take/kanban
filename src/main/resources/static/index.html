@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kanban</title>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🗂</text></svg>">
+</head>
+<body>
+<header class="toolbar">
+  <h1 id="board-name">Kanban</h1>
+  <div class="actions">
+    <button id="add-card" class="primary">＋カード</button>
+    <button id="add-column">列を追加</button>
+    <input id="search" type="search" placeholder="検索（タイトル・説明）" autocomplete="off">
+    <select id="label-filter" title="ラベルで絞り込み">
+      <option value="">label▾</option>
+    </select>
+    <select id="priority-filter" title="優先度で絞り込み">
+      <option value="">priority▾</option>
+      <option value="URGENT">URGENT</option>
+      <option value="HIGH">HIGH</option>
+      <option value="MEDIUM">MEDIUM</option>
+      <option value="LOW">LOW</option>
+      <option value="NONE">NONE</option>
+    </select>
+    <button id="reload" title="再読込">⟳</button>
+    <span id="version" class="version" title="ボードの版数（オプティミスティック並行制御）">v-</span>
+  </div>
+</header>
+
+<main id="board" class="board" aria-label="カンバンボード"></main>
+
+<footer class="statusbar">
+  <span id="save-state">読み込み中…</span>
+</footer>
+
+<dialog id="card-dialog">
+  <form method="dialog" id="card-form">
+    <h2 id="card-dialog-title">カード</h2>
+    <label>タイトル
+      <input id="f-title" name="title" required maxlength="200" autocomplete="off">
+    </label>
+    <label>説明
+      <textarea id="f-description" name="description" maxlength="4000" rows="4"></textarea>
+    </label>
+    <div class="row">
+      <label>優先度
+        <select id="f-priority" name="priority">
+          <option value="NONE">NONE</option>
+          <option value="LOW">LOW</option>
+          <option value="MEDIUM">MEDIUM</option>
+          <option value="HIGH">HIGH</option>
+          <option value="URGENT">URGENT</option>
+        </select>
+      </label>
+      <label>担当者
+        <input id="f-assignee" name="assignee" maxlength="100" autocomplete="off">
+      </label>
+      <label>締切
+        <input id="f-due" name="dueDate" type="date">
+      </label>
+    </div>
+    <label>ラベル（カンマ区切り・最大 8 件）
+      <input id="f-labels" name="labels" maxlength="400" autocomplete="off" placeholder="ui, auth">
+    </label>
+    <p id="card-error" class="error" role="alert"></p>
+    <menu>
+      <button type="button" id="card-delete" class="danger">削除</button>
+      <button type="button" id="card-cancel">キャンセル</button>
+      <button type="submit" class="primary">保存</button>
+    </menu>
+  </form>
+</dialog>
+
+<dialog id="prompt-dialog">
+  <form method="dialog" id="prompt-form">
+    <h2 id="prompt-title">入力</h2>
+    <p id="prompt-message"></p>
+    <label id="prompt-value-label"><span id="prompt-value-text">値</span>
+      <input id="prompt-value" autocomplete="off">
+    </label>
+    <label id="prompt-choice-label">移管先
+      <select id="prompt-choice" hidden></select>
+    </label>
+    <p id="prompt-error" class="error" role="alert"></p>
+    <menu>
+      <button type="button" id="prompt-force" class="primary" hidden>force で移動</button>
+      <button type="button" id="prompt-cancel">キャンセル</button>
+      <button type="submit" class="primary">OK</button>
+    </menu>
+  </form>
+</dialog>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>
