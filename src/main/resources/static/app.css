@@ -85,7 +85,20 @@ button.icon { padding: 4px 8px; border: none; background: transparent; }
   gap: 6px;
   padding: 8px 10px;
   font-weight: 600;
+  cursor: grab;
+  user-select: none;
 }
+
+/* レーン並べ替えの掴み箇所（ヘッダ全体でもドラッグ可） */
+.column header .handle {
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: grab;
+}
+
+.column.lane-dragging { opacity: .35; }
+.column.lane-dragging header { cursor: grabbing; }
 
 .column header .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .column header .wip { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -131,6 +144,14 @@ button.icon { padding: 4px 8px; border: none; background: transparent; }
   margin: 0 2px;
 }
 
+/* レーン（列）間の差し込み線: 縦 4px */
+.lane-drop-line {
+  flex: 0 0 4px;
+  align-self: stretch;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
 .column.drop-target { outline: 2px dashed var(--accent); outline-offset: -4px; }
 
 .statusbar {
@@ -146,6 +167,8 @@ button.icon { padding: 4px 8px; border: none; background: transparent; }
 }
 
 .statusbar.error { color: var(--danger); }
+.statusbar .hint { color: var(--muted); font-weight: 400; }
+.statusbar.error .hint { color: var(--muted); }
 
 dialog {
   border: none;

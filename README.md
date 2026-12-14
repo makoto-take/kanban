@@ -1,6 +1,6 @@
 # Kanban（Spring Boot 版）
 
-ドラッグ＆ドロップでカードを列間移動できるカンバンボード。
+ドラッグ＆ドロップでカードを列間移動し、列ヘッダのドラッグでレーン（列）を並べ替えられるカンバンボード。
 詳細設計は `docs/KanbanSpringBootDetailedDesign.md`（v2.0 / Spring Boot 4 + Jackson 3 + JSON ファイル永続化）。
 
 ## 起動（1 コマンド）
@@ -25,6 +25,22 @@ Maven が無い場合は同梱のラッパーを使う。
 mvn spring-boot:run -Dspring-boot.run.arguments="--kanban.data-file=./my.json --server.port=8081"
 # 環境変数でも指定可: KANBAN_PORT / KANBAN_DATA
 ```
+
+## 操作方法（ブラウザ / `src/main/resources/static/`）
+
+| 操作 | 手段 | API |
+|---|---|---|
+| カード移動（列間・列内） | カード本体をドラッグ。縦 4px の差し込み線が挿入位置を示す | `POST /api/cards/{id}/move` |
+| **レーン（列）の並べ替え** | **列ヘッダ（⠿）を掴んで横へドラッグ。列間に縦 4px の差し込み線** | `POST /api/columns/{id}/move` |
+| レーン並べ替え（代替） | ヘッダの `◀` `▶` ボタン（キーボード・タッチ操作用） | 同上 |
+| カード作成 / 編集 | `＋カード` ボタン、カードクリック、列フッタの `カード追加` | `POST /api/cards` / `PATCH /api/cards/{id}` |
+| 列の追加 / 名称 / WIP | `列を追加`、タイトルダブルクリック、`(n/limit)` クリック | `POST /api/columns` / `PATCH /api/columns/{id}` |
+| 列削除 | ヘッダの `✕`（非空なら移管先を選ぶダイアログ） | `DELETE /api/columns/{id}?reassignTo=` |
+| 検索 / 絞り込み | 検索ボックス（300 ms デバウンス）、label / priority セレクト | `GET /api/board?q=&label=&priority=` |
+
+- ドラッグ中はボード端で自動横スクロール。同一位置へドロップしたら no-op（サーバーに送信しない）
+- 挿入位置の添字は「被ドラッグ列を除いた残り列の添字」で、サーバーの `Board.moveColumn` / `Board.moveCard` の `index` と同一規約（詳細設計 4.2）
+- 409 `WIP_LIMIT_EXCEEDED` は「force で移動」を確認して再送、409 `VERSION_CONFLICT` は競合ダイアログ後に最新ボードを再読込（F9）
 
 ## テスト
 

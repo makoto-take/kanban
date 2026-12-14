@@ -8,6 +8,7 @@ const state = {
   priority: '',
   savedAt: null,
   drag: null,
+  laneDrag: null,
 };
 
 const el = (id) => document.getElementById(id);
@@ -69,7 +70,10 @@ const api = {
   moveCard: (id, payload) => request('POST', `/api/cards/${id}/move`, payload),
   createColumn: (payload) => request('POST', '/api/columns', payload),
   updateColumn: (id, payload) => request('PATCH', `/api/columns/${id}`, payload),
-  moveColumn: (id, index) => request('POST', `/api/columns/${id}/move`, { index }),
+  moveColumn: (id, index) => request('POST', `/api/columns/${id}/move`, {
+    index,
+    expectedVersion: state.board ? state.board.version : null,
+  }),
   deleteColumn: (id, reassignTo) => {
     const params = new URLSearchParams();
     if (reassignTo) params.set('reassignTo', reassignTo);
@@ -174,6 +178,15 @@ function columnNode(column, index) {
   section.dataset.columnId = column.id;
 
   const header = document.createElement('header');
+  header.draggable = true;
+  header.title = 'ドラッグしてレーンを並べ替え';
+
+  const handle = document.createElement('span');
+  handle.className = 'handle';
+  handle.textContent = '⠿';
+  handle.setAttribute('aria-hidden', 'true');
+  header.append(handle);
+
   const title = document.createElement('span');
   title.className = 'title';
   title.textContent = column.title;
@@ -194,6 +207,9 @@ function columnNode(column, index) {
   header.append(iconButton('▶', '右へ移動', () => moveColumn(column, index + 1), index === total - 1));
   header.append(iconButton('✎', '名称変更', () => renameColumn(column)));
   header.append(iconButton('✕', '列を削除', () => deleteColumn(column)));
+
+  header.addEventListener('dragstart', (event) => startLaneDrag(event, section, column, index));
+  header.addEventListener('dragend', () => endLaneDrag(section));
 
   const cards = document.createElement('div');
   cards.className = 'cards';
@@ -272,6 +288,7 @@ function cardNode(card, column) {
   });
   article.addEventListener('dragstart', (event) => {
     state.drag = { cardId: card.id, fromColumnId: column.id };
+    state.laneDrag = null;
     article.classList.add('dragging');
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('text/plain', card.id);
@@ -384,6 +401,145 @@ function dropIndex(column, cards, clientY) {
     index -= 1;
   }
   return Math.max(0, index);
+}
+
+// ------------------------------------------------------ レーン（列）の D&D
+//
+// 列ヘッダを掴んで横並べ替えする。カード D&D とは state を分離しており、
+// 双方の dragover / drop は自身の drag が立つまで無応答（相互干渉しない）。
+// 挿入位置は「被ドラッグ列を除いた残り列」で決めるため、算出した添字が
+// サーバー Board.moveColumn の index（除去後リストの添字、4.2）と直接一致する。
+
+let laneDropLine = null;
+/**
+ * dragstart 時点で「被ドラッグ列を除く残り列」の矩形を固定する。
+ * 差し込み線（4px + gap）が実測矩形を押し戻すと hit テストが震動するため、
+ * スクロール差分だけ補正してキャプチャ済みの矩形を使う。
+ */
+let laneSnapshot = [];
+let laneScrollAtCapture = 0;
+
+/** boardEl は render で中身だけ差し替わるため、ハンドラは 1 回だけ張る。 */
+function attachLaneDragTargets() {
+  boardEl.addEventListener('dragover', (event) => {
+    if (!state.laneDrag) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    autoScrollBoard(event.clientX);
+    showLaneDropLine(laneVisualPosition(event.clientX));
+  });
+
+  boardEl.addEventListener('drop', (event) => {
+    if (!state.laneDrag) return;
+    event.preventDefault();
+    const { columnId, fromIndex } = state.laneDrag;
+    const index = laneVisualPosition(event.clientX);
+    // 元の位置に戻した場合はサーバーに触らない（版数を無駄に増やさない）
+    if (index !== fromIndex) {
+      reorderColumn(columnId, index);
+    }
+  });
+}
+
+function startLaneDrag(event, section, column, index) {
+  const target = event.target;
+  if (target && typeof target.closest === 'function'
+      && target.closest('button, input, select, textarea, a')) {
+    event.preventDefault();
+    return;
+  }
+  state.laneDrag = { columnId: column.id, fromIndex: index };
+  state.drag = null;
+  section.classList.add('lane-dragging');
+  captureLaneSnapshot();
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('text/plain', `column:${column.id}`);
+  // 掴んだヘッダではなくレーン全体を追従させる（どの列を動かしているか分かりやすい）
+  if (typeof event.dataTransfer.setDragImage === 'function') {
+    const box = section.getBoundingClientRect();
+    event.dataTransfer.setDragImage(
+        section,
+        Math.min(Math.max(event.clientX - box.left, 0), box.width),
+        Math.min(Math.max(event.clientY - box.top, 0), box.height));
+  }
+}
+
+/** drop の有無に関わらず発火するので、後片付けは dragend で行う。 */
+function endLaneDrag(section) {
+  state.laneDrag = null;
+  laneSnapshot = [];
+  section.classList.remove('lane-dragging');
+  clearLaneIndicator();
+}
+
+function captureLaneSnapshot() {
+  laneScrollAtCapture = boardEl.scrollLeft;
+  laneSnapshot = remainingColumns().map((node) => {
+    const rect = node.getBoundingClientRect();
+    return { columnId: node.dataset.columnId, left: rect.left, width: rect.width };
+  });
+}
+
+/** 残り列（= 除去後リスト）のうち、この X 座標はどれより前か（サーバーの index と同義、4.2）。 */
+function laneVisualPosition(clientX) {
+  const shift = boardEl.scrollLeft - laneScrollAtCapture;
+  for (let position = 0; position < laneSnapshot.length; position += 1) {
+    const entry = laneSnapshot[position];
+    if (clientX < entry.left - shift + entry.width / 2) {
+      return position;
+    }
+  }
+  return laneSnapshot.length;
+}
+
+function remainingColumns() {
+  return [...boardEl.querySelectorAll('.column:not(.lane-dragging)')];
+}
+
+function showLaneDropLine(position) {
+  if (!laneDropLine) {
+    laneDropLine = document.createElement('div');
+    laneDropLine.className = 'lane-drop-line';
+  }
+  const anchor = laneAnchorFor(position);
+  if (laneDropLine.parentNode === boardEl && laneDropLine.nextSibling === anchor) {
+    return;
+  }
+  boardEl.insertBefore(laneDropLine, anchor);
+}
+
+/**
+ * 差し込み線の挿入アンカー（= 残り列の position 番目、末尾ならその次に来るノード）。
+ *
+ * <p>末尾位置で null にすると「被ドラッグ列の後ろ」まで進んでしまうため、
+ * 残り列の最後の次（＝ドラッグ中の列そのもの）をアンカーにして正しい隙間へ挿す。
+ */
+function laneAnchorFor(position) {
+  if (position < laneSnapshot.length) {
+    return boardEl.querySelector(`.column[data-column-id="${laneSnapshot[position].columnId}"]`);
+  }
+  if (laneSnapshot.length === 0) {
+    return null;
+  }
+  const last = boardEl.querySelector(`.column[data-column-id="${laneSnapshot[laneSnapshot.length - 1].columnId}"]`);
+  return last ? last.nextSibling : null;
+}
+
+function clearLaneIndicator() {
+  if (laneDropLine && laneDropLine.parentNode) {
+    laneDropLine.remove();
+  }
+}
+
+/** ボード端までドラッグしたら横スクロール（列が多い場合の救済、詳細設計 8.）。 */
+function autoScrollBoard(clientX) {
+  const rect = boardEl.getBoundingClientRect();
+  const edge = 56;
+  if (clientX < rect.left + edge) {
+    boardEl.scrollLeft -= 18;
+  } else if (clientX > rect.right - edge) {
+    boardEl.scrollLeft += 18;
+  }
 }
 
 // ------------------------------------------------------------- 変更操作
@@ -651,6 +807,11 @@ async function moveColumn(column, index) {
   await send(() => api.moveColumn(column.id, index));
 }
 
+/** D&D からの並び替え。失敗時は handleFailure が status 表示 + 再読込する。 */
+function reorderColumn(columnId, index) {
+  return send(() => api.moveColumn(columnId, index));
+}
+
 async function deleteColumn(column) {
   const others = state.board.columns.filter((candidate) => candidate.id !== column.id);
   if (others.length === 0) {
@@ -675,6 +836,7 @@ async function deleteColumn(column) {
 // ---------------------------------------------------------------- 初期化
 
 function wire() {
+  attachLaneDragTargets();
   el('add-card').addEventListener('click', () => {
     const columns = state.board ? state.board.columns : [];
     if (columns.length === 0) {
@@ -709,8 +871,12 @@ function wire() {
   el('card-delete').addEventListener('click', deleteEditingCard);
   el('prompt-cancel').addEventListener('click', () => el('prompt-dialog').close());
 
-  // 他タブで更新された可能性が高いタイミングで取り込む（F9 の競合を減らす）
+  // 他タブで更新された可能性が高いタイミングで取り込む（F9 の競合を減らす）。
+  // ドラッグ中の再描画はドラッグ自体を潰すため、その間はスキップする。
   window.addEventListener('focus', () => {
+    if (state.drag || state.laneDrag) {
+      return;
+    }
     if (!document.querySelector('dialog[open]')) {
       load({ quiet: true });
     }
