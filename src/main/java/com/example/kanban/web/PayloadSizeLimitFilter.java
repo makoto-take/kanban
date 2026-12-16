@@ -25,7 +25,7 @@ import java.util.Map;
  * リクエストボディ上限（NF4: 既定 1 MB）。
  *
  * <p>Content-Length が既知なら即座に 413 を返す。chunked 等の長さ不明は読み取りを追跡し、
- * 上限超過で {@link PayloadTooLargeException} を送出する（{@code ApiErrorControllerAdvice} が 413 へ変換）。
+ * 上限超過で {@link PayloadTooLargeException} を送出する（{@code MvcErrorControllerAdvice} が 413 へ変換）。
  * ヘッダ上限は {@code server.max-http-request-header-size}、フォーム／multipart は {@code application.yml} で制限する。
  */
 @Component
@@ -129,11 +129,9 @@ public class PayloadSizeLimitFilter extends OncePerRequestFilter {
 
         @Override
         public boolean isFinished() {
-            try {
-                return delegate.available() <= 0;
-            } catch (IOException ex) {
-                return true;
-            }
+            // available() は「すべて読み終わった」判定には使えない（バッファ残量に基づくため）。
+            // 非同期読み取りは本フィルタの対応外（setReadListener が例外を投げる）なので、常に未終了とする。
+            return false;
         }
 
         @Override

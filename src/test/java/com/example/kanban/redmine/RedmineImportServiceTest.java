@@ -115,7 +115,7 @@ class RedmineImportServiceTest {
         kanban = new KanbanService(repository, new BoardMapper(), new KanbanProperties(
                 java.nio.file.Path.of("target", "redmine-import-test.json"), "My Board", 1,
                 DataSize.ofMegabytes(1), List.of("未着手", "進行中", "完了"),
-                KanbanProperties.Persistence.JSON, true));
+                KanbanProperties.Persistence.JSON, true), java.time.Clock.systemUTC());
         kanban.loadOnStartup();
         service = serviceWith(props(true, false));
     }

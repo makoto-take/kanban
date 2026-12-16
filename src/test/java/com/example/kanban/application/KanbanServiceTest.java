@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.util.unit.DataSize;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -66,7 +67,7 @@ class KanbanServiceTest {
                 java.nio.file.Path.of("target", "kanban-service-test.json"), "My Board", 1,
                 DataSize.ofMegabytes(1), List.of("未着手", "進行中", "完了"),
                 KanbanProperties.Persistence.JSON, true);
-        service = new KanbanService(repository, new BoardMapper(), properties);
+        service = new KanbanService(repository, new BoardMapper(), properties, Clock.systemUTC());
         service.loadOnStartup();
     }
 
@@ -79,7 +80,7 @@ class KanbanServiceTest {
     void startupSeedsDefaultColumns() throws IOException {
         KanbanRepository emptyRepository = mock(KanbanRepository.class);
         when(emptyRepository.load()).thenReturn(Board.empty("My Board", Instant.now()));
-        KanbanService fresh = new KanbanService(emptyRepository, new BoardMapper(), properties());
+        KanbanService fresh = new KanbanService(emptyRepository, new BoardMapper(), properties(), Clock.systemUTC());
 
         fresh.loadOnStartup();
 
@@ -250,12 +251,13 @@ class KanbanServiceTest {
     }
 
     @Test
-    @DisplayName("6.2-4: 保存失敗は PersistenceException。メモリ上の正は維持する")
+    @DisplayName("6.2-4: 保存失敗は PersistenceException。メモリ側の変更はロールバックされる")
     void wrapsPersistenceFailure() throws IOException {
         doThrow(new IOException("disk full")).when(repository).save(any(Board.class));
 
         assertThatThrownBy(() -> createCard("A", todo.value())).isInstanceOf(PersistenceException.class);
-        assertThat(service.currentVersion()).isEqualTo(1L);
+        assertThat(service.currentVersion()).isEqualTo(0L);
+        assertThat(service.boardSnapshot(null, null, null, null).columns().get(0).cards()).isEmpty();
     }
 
     @Test

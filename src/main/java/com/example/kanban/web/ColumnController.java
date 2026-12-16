@@ -8,6 +8,7 @@ import com.example.kanban.application.dto.MoveColumnRequest;
 import com.example.kanban.application.dto.UpdateColumnRequest;
 import com.example.kanban.domain.ColumnId;
 import com.example.kanban.domain.exception.NotFoundException;
+import com.example.kanban.domain.exception.ValidationException;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -72,7 +73,7 @@ public class ColumnController {
         }
         try {
             return ColumnId.of(raw);
-        } catch (RuntimeException ex) {
+        } catch (ValidationException ex) {
             throw new NotFoundException("reassignTo column not found: " + raw);
         }
     }

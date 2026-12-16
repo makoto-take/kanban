@@ -47,6 +47,15 @@ public final class Column {
         return column;
     }
 
+    /** 同状態のディープコピーを返す（サービス層の変更前スナップショット用）。 */
+    public Column copy() {
+        List<Card> copiedCards = new ArrayList<>(cards.size());
+        for (Card card : cards) {
+            copiedCards.add(card.copy());
+        }
+        return restore(id, title, wipLimit, copiedCards);
+    }
+
     public ColumnId id() {
         return id;
     }

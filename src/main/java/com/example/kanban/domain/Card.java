@@ -98,28 +98,43 @@ public final class Card {
         return card;
     }
 
-    /** 検証しつつ全フィールドを受け取る。空文字は null（＝未設定）として正規化する。 */
+    /** 同状態のディープコピーを返す（サービス層の変更前スナップショット用）。 */
+    public Card copy() {
+        return restore(id, title, description, priority, labelNames(), assignee, dueDate,
+                createdAt, updatedAt, source);
+    }
+
+    /**
+     * 全フィールドを検証してから一括で確定する。空文字は null（＝未設定）として正規化する。
+     *
+     * <p>途中で検証エラーが発生してもカードが半端な状態に変わることはない（validate-then-commit）。
+     */
     public void apply(String title,
                       String description,
                       Priority priority,
                       Collection<String> labelNames,
                       String assignee,
                       LocalDate dueDate) {
-        this.title = requireTitle(title);
-        this.description = blankToNull(description);
-        if (this.description != null && this.description.length() > DESCRIPTION_MAX_LENGTH) {
+        String newTitle = requireTitle(title);
+        String newDescription = blankToNull(description);
+        if (newDescription != null && newDescription.length() > DESCRIPTION_MAX_LENGTH) {
             throw new ValidationException(
                     "description must be at most " + DESCRIPTION_MAX_LENGTH + " characters");
         }
-        this.priority = priority == null ? Priority.NONE : priority;
-        this.assignee = blankToNull(assignee);
-        if (this.assignee != null && this.assignee.length() > ASSIGNEE_MAX_LENGTH) {
+        String newAssignee = blankToNull(assignee);
+        if (newAssignee != null && newAssignee.length() > ASSIGNEE_MAX_LENGTH) {
             throw new ValidationException(
                     "assignee must be at most " + ASSIGNEE_MAX_LENGTH + " characters");
         }
+        Set<Label> newLabels = Label.setOf(labelNames);
+
+        this.title = newTitle;
+        this.description = newDescription;
+        this.priority = priority == null ? Priority.NONE : priority;
+        this.assignee = newAssignee;
         this.dueDate = dueDate;
         this.labels.clear();
-        this.labels.addAll(Label.setOf(labelNames));
+        this.labels.addAll(newLabels);
     }
 
     /** 更新時刻を更新する（F3 等の適用後に呼ぶ）。 */

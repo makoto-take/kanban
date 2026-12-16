@@ -1,5 +1,6 @@
 package com.example.kanban.domain;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -36,6 +37,9 @@ public final class Board {
     private String name;
     private long version;
     private Instant updatedAt;
+
+    /** タイムスタンプ生成に使う時計。既定は UTC。テストでは {@link #withClock(Clock)} で差し替えられる。 */
+    private Clock clock = Clock.systemUTC();
 
     public Board(UUID id, String name, long version, Instant updatedAt) {
         this.id = Objects.requireNonNull(id, "id");
@@ -75,6 +79,26 @@ public final class Board {
         assertColumnTitlesUnique(board.columns);
         assertCardIdsUnique(board.columns);
         return board;
+    }
+
+    /** タイムスタンプ生成に使う時計を差し替える（テスト用）。チェーン可能。 */
+    public Board withClock(Clock clock) {
+        this.clock = Objects.requireNonNull(clock, "clock");
+        return this;
+    }
+
+    /**
+     * 同状態（版数含む）のディープコピーを返す。
+     * サービス層は変数をこのコピーに先に適用し、保存成功後に原本と差し替える（失敗時は原本が無傷）。
+     */
+    public Board copy() {
+        List<Column> copiedColumns = new ArrayList<>(columns.size());
+        for (Column column : columns) {
+            copiedColumns.add(column.copy());
+        }
+        Board copy = restore(id, name, version, updatedAt, copiedColumns);
+        copy.clock = this.clock;
+        return copy;
     }
 
     public UUID id() {
@@ -221,7 +245,7 @@ public final class Board {
                         CardSource source) {
         Column column = requireColumn(columnId);
         column.assertCanAccept(1);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         Card card = Card.create(title, description, priority, labelNames, assignee, dueDate, now);
         card.attachSource(source);
         column.addCard(card, normalizeIndex(index, column.size()));
@@ -256,7 +280,7 @@ public final class Board {
                            CardSource source,
                            boolean clearSource) {
         Card card = requireCard(cardId);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         card.apply(title, description, priority, labelNames, assignee, dueDate);
         if (clearSource) {
             card.clearSource();
@@ -272,7 +296,7 @@ public final class Board {
     public void removeCard(CardId cardId) {
         Column owner = columnOfCard(cardId);
         owner.removeCard(cardId);
-        touch(Instant.now());
+        touch(clock.instant());
     }
 
     /**
@@ -295,7 +319,7 @@ public final class Board {
         int normalized = normalizeIndex(index, capacity);
         source.removeCard(cardId);
         target.addCard(card, normalized);
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         card.touch(now);
         touch(now);
         return card;
@@ -351,7 +375,7 @@ public final class Board {
             }
             Card card = existing.get();
             card.apply(title, description, priority, mergeImportedLabels(card, labelNames), assignee, dueDate);
-            Instant now = Instant.now();
+            Instant now = clock.instant();
             card.touch(now);
             touch(now);
             return new CardImport(ImportOutcome.UPDATED, card.id());
@@ -369,7 +393,7 @@ public final class Board {
         } else {
             card.attachSource(source);
         }
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         card.touch(now);
         touch(now);
         return card;
@@ -403,7 +427,7 @@ public final class Board {
         assertTitleAvailable(title, null);
         Column column = Column.create(title, wipLimit);
         columns.add(normalizeIndex(index, columns.size()), column);
-        touch(Instant.now());
+        touch(clock.instant());
         return column;
     }
 
@@ -412,7 +436,7 @@ public final class Board {
         Column column = requireColumn(columnId);
         assertTitleAvailable(title, columnId);
         column.rename(title);
-        touch(Instant.now());
+        touch(clock.instant());
         return column;
     }
 
@@ -420,7 +444,7 @@ public final class Board {
     public Column changeColumnWipLimit(ColumnId columnId, int wipLimit) {
         Column column = requireColumn(columnId);
         column.changeWipLimit(wipLimit);
-        touch(Instant.now());
+        touch(clock.instant());
         return column;
     }
 
@@ -429,7 +453,7 @@ public final class Board {
         Column column = requireColumn(columnId);
         columns.remove(column);
         columns.add(normalizeIndex(index, columns.size()), column);
-        touch(Instant.now());
+        touch(clock.instant());
     }
 
     /**
@@ -457,7 +481,7 @@ public final class Board {
             }
         }
         columns.remove(column);
-        touch(Instant.now());
+        touch(clock.instant());
     }
 
     // ------------------------------------------------------------ 内部ヘルパー

@@ -31,12 +31,11 @@ import com.example.kanban.persistence.KanbanRepository;
 import com.example.kanban.persistence.PersistenceException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.time.Instant;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -53,37 +52,50 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * <p>トランザクション境界・ロック・版数管理をここで行う。
  * <ul>
  *   <li>読み取り: readLock 内で不可変スナップショット（{@link BoardDto}）まで作り、ロック外でシリアライズ</li>
- *   <li>更新: writeLock 内でドメイン変更 → write-through 保存</li>
+ *   <li>更新: writeLock 内でディープコピーに変更を適用 → write-through 保存 → 成功時のみ原本と差し替え</li>
  * </ul>
  */
 @Service
-public class KanbanService {
+public class KanbanService implements InitializingBean {
 
     private static final Logger log = LoggerFactory.getLogger(KanbanService.class);
 
     private final KanbanRepository repository;
     private final BoardMapper mapper;
     private final KanbanProperties properties;
+    private final Clock clock;
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock(true);
 
     /** {@link #lock} で保護される可変状態。 */
     private Board board;
 
-    public KanbanService(KanbanRepository repository, BoardMapper mapper, KanbanProperties properties) {
+    public KanbanService(KanbanRepository repository, BoardMapper mapper, KanbanProperties properties, Clock clock) {
         this.repository = repository;
         this.mapper = mapper;
         this.properties = properties;
+        this.clock = clock;
+    }
+
+    /**
+     * Bean 初期化の段階でロードを完了させる。HTTP サーバがリクエストを受け始める前に実行されるため、
+     * 起動直後のリクエストが未初期化のボードを参照することはない。
+     *
+     * <p>データファイルの読み取りに失敗した場合は例外を伝播させ、起動そのものを失敗させる（fail-fast）。
+     */
+    @Override
+    public void afterPropertiesSet() {
+        loadOnStartup();
     }
 
     /** 起動時に 1 回ロードし、データがなければ既定列でボードを生成して保存する（F1 / 6.2-1）。 */
-    @EventListener(ApplicationReadyEvent.class)
     public void loadOnStartup() {
         lock.writeLock().lock();
         try {
             Board loaded = withRepository(() -> repository.load());
             if (loaded.columns().isEmpty()) {
                 Board seeded = Board.create(
-                        loaded.id(), properties.boardName(), properties.defaultColumns(), Instant.now());
+                                loaded.id(), properties.boardName(), properties.defaultColumns(), clock.instant())
+                        .withClock(clock);
                 withRepository(() -> {
                     repository.save(seeded);
                     return null;
@@ -92,7 +104,7 @@ public class KanbanService {
                         seeded.name(), seeded.columns().stream().map(Column::title).toList());
                 this.board = seeded;
             } else {
-                this.board = loaded;
+                this.board = loaded.withClock(clock);
             }
             log.info("board ready: name={} version={} cards={} persistence={} storage={}",
                     board.name(), board.version(), board.cardCount(),
@@ -383,15 +395,27 @@ public class KanbanService {
 
     // ------------------------------------------------------------- 内部ヘルパー
 
-    /** writeLock を取ってドメイン操作を適用し、write-through 保存する（7. / 6.2-2）。 */
+    /**
+     * writeLock を取り、ボードのディープコピーに変更を適用して write-through 保存する（7. / 6.2-2）。
+     *
+     * <p>保存が失敗した場合（{@link PersistenceException}）、コピーは破棄して原本を引き継ぐ。
+     * これによりメモリ上の状態とストレージが食い違わない（版数のズレによる恒久的な 409 を防ぐ）。
+     */
     private <T> T mutate(BoardOperation<T> operation) {
         lock.writeLock().lock();
         try {
-            T result = operation.apply(board);
-            withRepository(() -> {
-                repository.save(board);
-                return null;
-            });
+            Board working = board.copy();
+            T result = operation.apply(working);
+            try {
+                withRepository(() -> {
+                    repository.save(working);
+                    return null;
+                });
+            } catch (RuntimeException ex) {
+                log.warn("save failed; rolled back the in-memory change (version {})", board.version(), ex);
+                throw ex;
+            }
+            board = working;
             return result;
         } finally {
             lock.writeLock().unlock();
