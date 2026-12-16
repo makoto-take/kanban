@@ -38,10 +38,14 @@ kanban:
   max-request-body-size: 1MB
   persistence: ${KANBAN_PERSISTENCE:json}
   import-from-json: true
+  # 既定列は Redmine のステータス（新規/進行中/解決/フィードバック/終了/却下）と 1:1 に対応させる
   default-columns:
-    - 未着手
+    - 新規
     - 進行中
-    - 完了
+    - 解決
+    - フィードバック
+    - 終了
+    - 却下
   # ---------------------------------------------------------------- Redmine 連携
   # 片方向（Redmine → ボード）のインポート。base-url と api-key が揃った時だけ有効になり、
   # 未設定の間は /api/redmine/* が 503 REDMINE_NOT_CONFIGURED を返すだけでボード機能は影響を受けない。
@@ -68,17 +72,21 @@ kanban:
     # ★ キーは必ず "[...]" の角括弧で囲むこと。Spring Boot の relaxed binding は
     #   属性名として不正な文字（日本語・スペースなど）をキーから除去するため、
     #   角括弧なしだと "新規" などのキーが丸ごと消える（"In Progress" → "InProgress" にもなる）。
+    # 既定は Redmine のステータスと同名の列へ 1:1 で映射する
+    # （列が無いボードでは create-missing-columns=true で取り込み時に自動作成される）
     status-columns:
-      "[新規]": 未着手
-      "[担当決定]": 未着手
+      "[新規]": 新規
       "[進行中]": 進行中
-      "[レビュー]": 進行中
-      "[解決]": 完了
-      "[クローズ]": 完了
-      "[New]": 未着手
+      "[解決]": 解決
+      "[フィードバック]": フィードバック
+      "[終了]": 終了
+      "[却下]": 却下
+      "[New]": 新規
       "[In Progress]": 進行中
-      "[Resolved]": 完了
-      "[Closed]": 完了
+      "[Resolved]": 解決
+      "[Feedback]": フィードバック
+      "[Closed]": 終了
+      "[Rejected]": 却下
     # Redmine の優先度名 → 本アプリの Priority（未登録名は名称ヒューリスティックで推定）
     priority-mapping:
       "[即時対応]": URGENT

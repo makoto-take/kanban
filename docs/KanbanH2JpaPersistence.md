@@ -89,7 +89,7 @@ $env:KANBAN_DB = 'jdbc:h2:file:./data/kanban'   # DB URL（既定 jdbc:h2:file:.
 kanban-db に board 行なし
   └─ kanban-data.json を読む
        ├─ 列がある / version>0 → 行を作って H2 へ同期し、そのボードで起動
-       └─ 空 / 存在しない     → 空 Board を返し、KanbanService が既定 3 列をシード
+       └─ 空 / 存在しない     → 空 Board を返し、KanbanService が既定 6 列をシード
 ```
 
 ID・`version`・`updatedAt`・カード ID はそのまま保つので、JSON 運用からの移行でも
@@ -242,7 +242,7 @@ cardRows.findAllForColumns(columnIds);                  // カードを (column_
 | `JsonModeKeepsDatabaseDisabledTest` | 2 | 既定モードで DataSource / EntityManagerFactory を作らない |
 
 H2 はテストごとにメモリ DB（`jdbc:h2:mem:...`、`ddl-auto: create-drop`）を使い、
-`@BeforeEach` で表を空へ戻してから既定 3 列を撮り直す（テスト間依存を消す）。
+`@BeforeEach` で表を空へ戻してから既定 6 列を撮り直す（テスト間依存を消す）。
 
 ```
 mvn test                       # 110 テスト（既定は JSON。h2 テストはメモリ DB）

@@ -120,13 +120,14 @@ class KanbanApiIT {
 
     @Test
     @Order(1)
-    @DisplayName("F1/NF6: 既定 3 列で起動し、actuator health が UP")
+    @DisplayName("F1/NF6: 既定 6 列（Redmine ステータス対応）で起動し、actuator health が UP")
     void startsWithDefaultColumnsAndHealth() {
         BoardDto snapshot = board();
 
         assertThat(snapshot.name()).isEqualTo("My Board");
         assertThat(snapshot.version()).isZero();
-        assertThat(snapshot.columns()).extracting(ColumnDto::title).containsExactly("未着手", "進行中", "完了");
+        assertThat(snapshot.columns()).extracting(ColumnDto::title)
+                .containsExactly("新規", "進行中", "解決", "フィードバック", "終了", "却下");
 
         ResponseEntity<Map> health = rest.getForEntity("/actuator/health", Map.class);
         assertThat(health.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -197,7 +198,7 @@ class KanbanApiIT {
         Object reviewId = column.getBody().get("id");
 
         createCard("occupant", UUID.fromString(reviewId.toString()), null);
-        CardDto moving = createCard("mover", columnIdByTitle("未着手"), null);
+        CardDto moving = createCard("mover", columnIdByTitle("新規"), null);
 
         Map<String, Object> blocked = new LinkedHashMap<>();
         blocked.put("columnId", reviewId.toString());
@@ -219,7 +220,7 @@ class KanbanApiIT {
     @Order(5)
     @DisplayName("F9: expectedVersion 不一致は 409 VERSION_CONFLICT（現行版数を返す）")
     void optimisticVersionConflict() {
-        CardDto created = createCard("競合カード", columnIdByTitle("未着手"), null);
+        CardDto created = createCard("競合カード", columnIdByTitle("新規"), null);
 
         Map<String, Object> stale = new LinkedHashMap<>();
         stale.put("title", "他タブからの更新");
@@ -254,7 +255,7 @@ class KanbanApiIT {
         assertThat(blocked.getBody()).contains("\"code\":\"COLUMN_NOT_EMPTY\"");
 
         ResponseEntity<String> removed = send(HttpMethod.DELETE,
-                "/api/columns/" + tempId + "?reassignTo=" + columnIdByTitle("完了"), null);
+                "/api/columns/" + tempId + "?reassignTo=" + columnIdByTitle("終了"), null);
         assertThat(removed.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
 
         assertThat(board().columns()).extracting(ColumnDto::title).doesNotContain("Temp IT");
@@ -306,7 +307,7 @@ class KanbanApiIT {
     @Order(8)
     @DisplayName("F8/NF3: write-through 済みなのでリポジトリ再読込で復元できる")
     void restoresFromPersistedFile() throws Exception {
-        CardDto created = createCard("再起動後に残るカード", columnIdByTitle("未着手"), null);
+        CardDto created = createCard("再起動後に残るカード", columnIdByTitle("新規"), null);
 
         Board restored = repository.load();
 
@@ -338,7 +339,7 @@ class KanbanApiIT {
     @Order(10)
     @DisplayName("5.3: 未対応メソッドと未知の API パスは ProblemDetail + code")
     void methodNotAllowedAndUnknownApiPath() {
-        CardDto created = createCard("メソッド確認", columnIdByTitle("未着手"), null);
+        CardDto created = createCard("メソッド確認", columnIdByTitle("新規"), null);
 
         ResponseEntity<String> put = send(HttpMethod.PUT, "/api/cards/" + created.id(), Map.of("title", "x"));
         assertThat(put.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);

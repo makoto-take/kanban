@@ -14,7 +14,7 @@ import java.util.List;
  * @param boardName           新規ボード生成時の名称
  * @param schemaVersion       永続化スキーマ版数（{@code BoardMigrations} で判定）
  * @param maxRequestBodySize  リクエストボディ上限（NF4: 既定 1 MB）
- * @param defaultColumns      既定列（F1: 未着手 / 進行中 / 完了）
+ * @param defaultColumns      既定列（F1: Redmine ステータス対応の 6 列）
  * @param persistence         永続化方式。{@code json}（既定）または {@code h2}
  * @param importFromJson      {@code h2} 採用時に、空の DB へ既存 JSON を取り込むかどうか
  */
@@ -24,7 +24,7 @@ public record KanbanProperties(
         @DefaultValue("My Board") String boardName,
         @DefaultValue("2") int schemaVersion,
         @DefaultValue("1MB") DataSize maxRequestBodySize,
-        @DefaultValue({"未着手", "進行中", "完了"}) List<String> defaultColumns,
+        @DefaultValue({"新規", "進行中", "解決", "フィードバック", "終了", "却下"}) List<String> defaultColumns,
         @DefaultValue("json") Persistence persistence,
         @DefaultValue("true") boolean importFromJson) {
 

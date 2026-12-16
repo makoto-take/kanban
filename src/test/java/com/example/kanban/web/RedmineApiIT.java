@@ -185,7 +185,7 @@ class RedmineApiIT {
         assertThat(summary.items()).extracting(ImportSummaryDto.ImportItemDto::outcome)
                 .containsExactly("CREATED", "CREATED");
         assertThat(summary.items()).extracting(ImportSummaryDto.ImportItemDto::columnTitle)
-                .containsExactly("未着手", "進行中");
+                .containsExactly("新規", "進行中");
 
         List<CardDto> imported = importedCards();
         assertThat(imported).hasSize(2);
@@ -313,7 +313,7 @@ class RedmineApiIT {
 
             CardDto card = postJson("/api/cards", Map.of("title", "Redmine 停止中でも作れる"), CardDto.class);
             assertThat(card.id()).isNotNull();
-            assertThat(board().columns()).hasSize(4);   // 既定 3 + WIP レビュー
+            assertThat(board().columns()).hasSize(7);   // 既定 6 + WIP レビュー
         } finally {
             FAIL_MODE.set(false);
         }

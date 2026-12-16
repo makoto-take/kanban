@@ -11,7 +11,7 @@ mvn spring-boot:run
 
 - ブラウザ: http://localhost:8080
 - ヘルスチェック: http://localhost:8080/actuator/health
-- 永続化ファイル: カレントディレクトリの `kanban-data.json`（無ければ既定 3 列で新規作成）
+- 永続化ファイル: カレントディレクトリの `kanban-data.json`（無ければ既定 6 列＝Redmine ステータスで新規作成）
 
 Maven が無い場合は同梱のラッパーを使う。
 
@@ -133,7 +133,7 @@ curl -s -X POST "localhost:8080/api/cards/<cardId>/move" \
 | `server.port` | `8080`（`KANBAN_PORT`） | 起動ポート |
 | `kanban.data-file` | `kanban-data.json`（`KANBAN_DATA`） | 永続化ファイル |
 | `kanban.board-name` | `My Board` | 新規ボード名 |
-| `kanban.default-columns` | 未着手 / 進行中 / 完了 | 初回シード列 |
+| `kanban.default-columns` | 新規 / 進行中 / 解決 / フィードバック / 終了 / 却下 | 初回シード列（Redmine ステータス対応） |
 | `kanban.schema-version` | `2` | 永続化スキーマ版数（`BoardMigrations` で v1→v2 移行） |
 | `kanban.max-request-body-size` | `1MB` | ボディ上限（413） |
 | `kanban.persistence` | `json`（`KANBAN_PERSISTENCE`） | 永続化方式（`json` / `h2`） |
@@ -145,7 +145,7 @@ curl -s -X POST "localhost:8080/api/cards/<cardId>/move" \
 | `kanban.redmine.import-label` | `redmine` | 取り込みカードに自動で付けるラベル |
 | `kanban.redmine.max-issues` / `per-page` | `50` / `25` | 1 回の取り込み上限・Redmine ページサイズ |
 | `kanban.redmine.connect-timeout` / `read-timeout` | `3s` / `10s` | HTTP タイムアウト |
-| `kanban.redmine.status-columns` | 新規→未着手 など | Redmine ステータス名 → 取り込み先列（**キーは `"[新規]": 未着手` と角括弧で書く**。下記の注意） |
+| `kanban.redmine.status-columns` | 新規→新規 など（既定はステータスと同名の列へ 1:1） | Redmine ステータス名 → 取り込み先列（**キーは `"[新規]": 新規` と角括弧で書く**。下記の注意） |
 | `kanban.redmine.priority-mapping` | 高→HIGH など | Redmine 優先度名 → `Priority`（同上） |
 | `kanban.redmine.create-missing-columns` | `false` | 映射先列が無い時に作るか（`true` で自動作成） |
 | `kanban.redmine.update-existing` | `true` | 既に取り込んだ課題の内容を再取り込みで更新するか |
@@ -222,7 +222,7 @@ curl -s "localhost:8080/api/redmine/status?probe=true"
 { "requested": 3, "created": 2, "updated": 1, "skipped": 0, "wipSkipped": 0, "failed": 0,
   "columnsCreated": ["レビュー中"], "version": 21,
   "items": [
-    { "sourceId": "128", "outcome": "CREATED", "cardId": "6a1c…", "columnTitle": "未着手" },
+    { "sourceId": "128", "outcome": "CREATED", "cardId": "6a1c…", "columnTitle": "新規" },
     { "sourceId": "129", "outcome": "WIP_SKIPPED", "reason": "WIP limit 3 reached" } ] }
 ```
 
