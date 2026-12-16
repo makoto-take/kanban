@@ -45,14 +45,14 @@ kanban:
   # ---------------------------------------------------------------- Redmine 連携
   # 片方向（Redmine → ボード）のインポート。base-url と api-key が揃った時だけ有効になり、
   # 未設定の間は /api/redmine/* が 503 REDMINE_NOT_CONFIGURED を返すだけでボード機能は影響を受けない。
-  # 起動例:
-  #   $env:REDMINE_URL='https://redmine.example.com'; $env:REDMINE_API_KEY='<アクセストークン>'
-  #   .\mvnw.cmd spring-boot:run
+  # base-url / project-id は既定値を用意済み（localhost:3000 の "kanban" プロジェクト）。
+  # API キーは秘密情報のためコミットせず、環境変数で渡す:
+  #   $env:REDMINE_API_KEY='<アクセストークン>'; .\mvnw.cmd spring-boot:run
   redmine:
     enabled: ${REDMINE_ENABLED:true}
-    base-url: ${REDMINE_URL:}
+    base-url: ${REDMINE_URL:http://localhost:3000}
     api-key: ${REDMINE_API_KEY:}
-    project-id: ${REDMINE_PROJECT:}
+    project-id: ${REDMINE_PROJECT:kanban}
     import-label: redmine
     max-issues: 50
     per-page: 25
