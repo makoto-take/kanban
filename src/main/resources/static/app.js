@@ -9,6 +9,7 @@ const state = {
   savedAt: null,
   drag: null,
   laneDrag: null,
+  redmine: { status: null, issues: [], loading: false },
 };
 
 const el = (id) => document.getElementById(id);
@@ -81,6 +82,10 @@ const api = {
     const query = params.toString();
     return request('DELETE', `/api/columns/${id}${query ? `?${query}` : ''}`, undefined);
   },
+  // Redmine 連携（片方向インポート）。API キーはサーバー側で保持し、ブラウザは触れない。
+  redmineStatus: (probe = false) => request('GET', `/api/redmine/status?probe=${probe}`),
+  redmineIssues: (query) => request('GET', `/api/redmine/issues?${query}`),
+  redmineImport: (payload) => request('POST', '/api/redmine/import', payload),
 };
 
 function boardQuery() {
@@ -261,6 +266,9 @@ function cardNode(card, column) {
 
   const meta = document.createElement('div');
   meta.className = 'meta';
+  if (card.source) {
+    meta.append(sourceChip(card.source));
+  }
   if (card.priority && card.priority !== 'NONE') {
     meta.append(chip(card.priority));
   }
@@ -833,6 +841,179 @@ async function deleteColumn(column) {
   await send(() => api.deleteColumn(column.id, answer.choice || null));
 }
 
+// ------------------------------------------------------------- Redmine 連携
+
+/** 外部参照バッジ（Redmine 課題へ飛ぶリンク。card.source は CardSourceDto）。 */
+function sourceChip(source) {
+  const text = `#${source.id}`;
+  if (!source.url) {
+    return chip(text);
+  }
+  const anchor = document.createElement('a');
+  anchor.className = 'label source';
+  anchor.href = source.url;
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  anchor.textContent = text;
+  anchor.title = `${source.type} #${source.id}`;
+  anchor.addEventListener('click', (event) => event.stopPropagation());
+  return anchor;
+}
+
+function redmineQuery() {
+  const params = new URLSearchParams();
+  const q = el('r-q').value.trim();
+  if (q) params.set('q', q);
+  params.set('status', el('r-status').value);
+  if (el('r-mine').checked) params.set('mine', 'true');
+  const limit = Number(el('r-limit').value) || 0;
+  if (limit > 0) params.set('limit', String(limit));
+  return params;
+}
+
+/** ダイアログを開き、連携状態と課題一覧を描く。未設定なら 503 を案内する。 */
+async function openRedmineDialog() {
+  el('redmine-error').textContent = '';
+  fillRedmineColumns();
+  el('redmine-dialog').showModal();
+  await refreshRedmine();
+}
+
+/** 取り込み先列の選択肢をボードから作る（Redmine 側の列映射が外れた時の手動escape）。 */
+function fillRedmineColumns() {
+  const select = el('r-column');
+  const previous = select.value;
+  select.replaceChildren(new Option('（設定の映射を使う）', ''));
+  for (const column of state.board ? state.board.columns : []) {
+    select.append(new Option(column.title, column.title));
+  }
+  if (previous && [...select.options].some((option) => option.value === previous)) {
+    select.value = previous;
+  }
+}
+
+async function refreshRedmine() {
+  state.redmine.loading = true;
+  el('redmine-status').textContent = '接続中…';
+  renderRedmineIssues([]);
+  try {
+    const status = await api.redmineStatus(true);
+    state.redmine.status = status;
+    if (!status.configured) {
+      el('redmine-status').textContent =
+        '未設定: 環境変数 REDMINE_URL / REDMINE_API_KEY を設定して再起動してください（/api/redmine/* は 503）';
+      setRedmineEnabled(false);
+      return;
+    }
+    const issues = await api.redmineIssues(redmineQuery());
+    state.redmine.issues = issues;
+    const total = status.totalOpenIssues;
+    el('redmine-status').textContent =
+      `${status.baseUrl}（project=${status.projectId || '全体'}）· 未クローズ ${total === null ? '?' : total} 件 · 候補 ${issues.length} 件`;
+    setRedmineEnabled(true);
+    renderRedmineIssues(issues);
+  } catch (error) {
+    state.redmine.status = null;
+    el('redmine-status').textContent = error.code ? `${error.code}: ${error.message}` : error.message;
+    setRedmineEnabled(false);
+  } finally {
+    state.redmine.loading = false;
+  }
+}
+
+function setRedmineEnabled(enabled) {
+  for (const id of ['redmine-refresh', 'redmine-import-selected', 'redmine-import-all']) {
+    el(id).disabled = !enabled;
+  }
+}
+
+function renderRedmineIssues(issues) {
+  const list = el('redmine-issues');
+  if (issues.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'redmine-empty';
+    empty.textContent = '該当する課題がありません';
+    list.replaceChildren(empty);
+    return;
+  }
+  list.replaceChildren(...issues.map((issue) => {
+    const row = document.createElement('label');
+    row.className = 'redmine-issue';
+    row.setAttribute('role', 'listitem');
+
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.value = String(issue.id);
+    box.checked = !issue.imported;
+    box.dataset.issueId = String(issue.id);
+
+    const main = document.createElement('span');
+    main.className = 'subject';
+    main.textContent = `#${issue.id} ${issue.subject}`;
+
+    const meta = document.createElement('span');
+    meta.className = 'issue-meta';
+    for (const part of [issue.project, issue.tracker, issue.status, issue.priority, issue.assignee]) {
+      if (part) meta.append(chip(part));
+    }
+    if (issue.dueDate) meta.append(chip(issue.dueDate));
+    if (issue.imported) {
+      const imported = chip('取込済');
+      imported.classList.add('imported');
+      meta.append(imported);
+    }
+
+    row.append(box, main, meta);
+    if (issue.url) {
+      const link = document.createElement('a');
+      link.className = 'issue-link';
+      link.href = issue.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = '↗';
+      link.addEventListener('click', (event) => event.stopPropagation());
+      row.append(link);
+    }
+    return row;
+  }));
+}
+
+function selectedIssueIds() {
+  return [...el('redmine-issues').querySelectorAll('input[data-issue-id]:checked')]
+    .map((box) => Number(box.dataset.issueId));
+}
+
+/** 取り込み実行。WIP 上限で弾かれた件は summary に載るのでそのまま表示する。 */
+async function importFromRedmine(payload) {
+  el('redmine-error').textContent = '';
+  try {
+    const summary = await api.redmineImport({
+      ...payload,
+      columnTitle: el('r-column').value || null,
+      expectedVersion: state.board ? state.board.version : null,
+    });
+    await load({ quiet: true });
+    const notes = [`指定 ${summary.requested} · 作成 ${summary.created} · 更新 ${summary.updated}`];
+    if (summary.skipped > 0) notes.push(`変更なし ${summary.skipped}`);
+    if (summary.wipSkipped > 0) notes.push(`WIP 上限でスキップ ${summary.wipSkipped}`);
+    if (summary.failed > 0) notes.push(`失敗 ${summary.failed}`);
+    if (summary.columnsCreated && summary.columnsCreated.length > 0) {
+      notes.push(`列作成 ${summary.columnsCreated.join(',')}`);
+    }
+    setStatus(`Redmine: ${notes.join(' · ')}`, summary.failed > 0);
+    const reasons = (summary.items || [])
+      .filter((item) => item.outcome === 'WIP_SKIPPED' || item.outcome === 'FAILED')
+      .map((item) => `#${item.sourceId}: ${item.reason || item.outcome}`);
+    el('redmine-error').textContent = reasons.slice(0, 6).join(' / ');
+    await refreshRedmine();
+  } catch (error) {
+    el('redmine-error').textContent = error.code ? `${error.code}: ${error.message}` : error.message;
+    if (error.code === 'VERSION_CONFLICT') {
+      await load({ quiet: true });
+    }
+  }
+}
+
 // ---------------------------------------------------------------- 初期化
 
 function wire() {
@@ -870,6 +1051,37 @@ function wire() {
   el('card-cancel').addEventListener('click', () => el('card-dialog').close());
   el('card-delete').addEventListener('click', deleteEditingCard);
   el('prompt-cancel').addEventListener('click', () => el('prompt-dialog').close());
+
+  // Redmine 連携（GET は読み取り、POST /api/redmine/import が変更側）
+  el('redmine-import').addEventListener('click', openRedmineDialog);
+  el('redmine-refresh').addEventListener('click', () => refreshRedmine());
+  el('redmine-import-selected').addEventListener('click', () => {
+    const ids = selectedIssueIds();
+    if (ids.length === 0) {
+      el('redmine-error').textContent = '取り込む課題にチェックを入れてください';
+      return;
+    }
+    importFromRedmine({ issueIds: ids });
+  });
+  el('redmine-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const params = redmineQuery();
+    importFromRedmine({
+      q: params.get('q') || null,
+      status: params.get('status') || 'open',
+      mine: el('r-mine').checked,
+      limit: params.get('limit') ? Number(params.get('limit')) : null,
+    });
+  });
+  for (const id of ['r-q', 'r-status', 'r-mine', 'r-limit']) {
+    el(id).addEventListener('change', () => refreshRedmine());
+  }
+  el('r-q').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      refreshRedmine();
+    }
+  });
 
   // 他タブで更新された可能性が高いタイミングで取り込む（F9 の競合を減らす）。
   // ドラッグ中の再描画はドラッグ自体を潰すため、その間はスキップする。

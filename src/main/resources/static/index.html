@@ -13,6 +13,7 @@
   <div class="actions">
     <button id="add-card" class="primary">＋カード</button>
     <button id="add-column">列を追加</button>
+    <button id="redmine-import" title="Redmine 課題を取り込む">Redmine</button>
     <input id="search" type="search" placeholder="検索（タイトル・説明）" autocomplete="off">
     <select id="label-filter" title="ラベルで絞り込み">
       <option value="">label▾</option>
@@ -90,6 +91,41 @@
       <button type="button" id="prompt-force" class="primary" hidden>force で移動</button>
       <button type="button" id="prompt-cancel">キャンセル</button>
       <button type="submit" class="primary">OK</button>
+    </menu>
+  </form>
+</dialog>
+
+<dialog id="redmine-dialog">
+  <form method="dialog" id="redmine-form">
+    <h2>Redmine から取り込み</h2>
+    <p id="redmine-status" class="redmine-status">読み込み中…</p>
+    <div class="row">
+      <label>キーワード
+        <input id="r-q" maxlength="200" autocomplete="off" placeholder="件名・説明・プロジェクト">
+      </label>
+      <label>状態
+        <select id="r-status">
+          <option value="open">open</option>
+          <option value="closed">closed</option>
+          <option value="*">すべて</option>
+        </select>
+      </label>
+      <label>件数
+        <input id="r-limit" type="number" min="1" max="500" step="1">
+      </label>
+    </div>
+    <div class="row">
+      <label>取り込み先列
+        <select id="r-column"></select>
+      </label>
+      <label class="checkbox"><input id="r-mine" type="checkbox"> 担当者 = 私</label>
+    </div>
+    <div id="redmine-issues" class="redmine-issues" role="list"></div>
+    <p id="redmine-error" class="error" role="alert"></p>
+    <menu>
+      <button type="button" id="redmine-refresh">再検索</button>
+      <button type="button" id="redmine-import-selected">選択を取り込む</button>
+      <button type="submit" id="redmine-import-all" class="primary">検索結果を取り込む</button>
     </menu>
   </form>
 </dialog>

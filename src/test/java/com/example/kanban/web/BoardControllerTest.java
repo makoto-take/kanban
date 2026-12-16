@@ -42,7 +42,7 @@ class BoardControllerTest {
         CardDto card = new CardDto(CARD_ID, "ログイン画面の実装", "フォーム検証を入れる",
                 com.example.kanban.domain.Priority.HIGH, List.of("ui", "auth"), "tanaka",
                 java.time.LocalDate.parse("2026-12-20"),
-                Instant.parse("2026-12-10T02:11:00Z"), Instant.parse("2026-12-13T09:20:04Z"));
+                Instant.parse("2026-12-10T02:11:00Z"), Instant.parse("2026-12-13T09:20:04Z"), null);
         ColumnDto column = new ColumnDto(COLUMN_ID, "未着手", 5, List.of(card));
         return new BoardDto(BOARD_ID, "My Board", 17L, Instant.parse("2026-12-13T09:24:11.512Z"),
                 List.of(column));

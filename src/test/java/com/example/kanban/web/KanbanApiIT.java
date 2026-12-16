@@ -279,6 +279,13 @@ class KanbanApiIT {
                 rest.getForEntity("/api/board?label=search-it&priority=URGENT", BoardDto.class);
         assertThat(cardsOf(byLabelAndPriority.getBody())).extracting(CardDto::id).contains(tagged.id());
 
+        // 日本語の検索語も届く（UTF-8 クエリ）。TestRestTemplate へは未エンコードの String を渡すと
+        // 自前で percent エンコードしてくれるのでブラウザ（URLSearchParams）と同じ挙動になる。
+        // ※ 済みの percent エンコードを String で渡すと %25E9... に二重化けるので URI を使うこと。
+        ResponseEntity<BoardDto> byJapaneseQuery =
+                rest.getForEntity("/api/board?q=検索用", BoardDto.class);
+        assertThat(cardsOf(byJapaneseQuery.getBody())).extracting(CardDto::id).contains(tagged.id());
+
         ResponseEntity<BoardDto> mismatched =
                 rest.getForEntity("/api/board?q=omega&label=存在しない", BoardDto.class);
         assertThat(cardsOf(mismatched.getBody())).isEmpty();

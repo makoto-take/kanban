@@ -8,6 +8,9 @@ import com.example.kanban.domain.exception.OptimisticConflictException;
 import com.example.kanban.domain.exception.ValidationException;
 import com.example.kanban.domain.exception.WipLimitException;
 import com.example.kanban.persistence.PersistenceException;
+import com.example.kanban.redmine.RedmineNotConfiguredException;
+import com.example.kanban.redmine.RedmineUnauthorizedException;
+import com.example.kanban.redmine.RedmineUnavailableException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -102,6 +105,32 @@ public class ApiErrorControllerAdvice {
         properties.put("cause", ex.getMessage());
         return ProblemDetails.of(HttpStatus.INTERNAL_SERVER_ERROR, RestErrorCodes.INTERNAL,
                 "Internal Server Error", "failed to persist the board", request, properties);
+    }
+
+    /** Redmine 連携が未設定（5.3 の拡張）。503 {@code REDMINE_NOT_CONFIGURED}。 */
+    @ExceptionHandler(RedmineNotConfiguredException.class)
+    public ProblemDetail handleRedmineNotConfigured(RedmineNotConfiguredException ex, HttpServletRequest request) {
+        return ProblemDetails.of(HttpStatus.SERVICE_UNAVAILABLE, RestErrorCodes.REDMINE_NOT_CONFIGURED,
+                "Redmine not configured", ex.getMessage(), request);
+    }
+
+    /** Redmine Webhook のトークン不一致。401 {@code REDMINE_UNAUTHORIZED}。 */
+    @ExceptionHandler(RedmineUnauthorizedException.class)
+    public ProblemDetail handleRedmineUnauthorized(RedmineUnauthorizedException ex, HttpServletRequest request) {
+        return ProblemDetails.of(HttpStatus.UNAUTHORIZED, RestErrorCodes.REDMINE_UNAUTHORIZED,
+                "Unauthorized", ex.getMessage(), request);
+    }
+
+    /** Redmine に到達できない・想定外の応答（詳細設計 5.3 の拡張）。502 {@code REDMINE_UNAVAILABLE}。 */
+    @ExceptionHandler(RedmineUnavailableException.class)
+    public ProblemDetail handleRedmineUnavailable(RedmineUnavailableException ex, HttpServletRequest request) {
+        log.warn("redmine unavailable while handling {}", request.getRequestURI(), ex);
+        Map<String, Object> properties = new LinkedHashMap<>();
+        if (ex.upstreamStatus() != null) {
+            properties.put("upstreamStatus", ex.upstreamStatus());
+        }
+        return ProblemDetails.of(HttpStatus.BAD_GATEWAY, RestErrorCodes.REDMINE_UNAVAILABLE,
+                "Redmine unavailable", ex.getMessage(), request, properties);
     }
 
     /** 想定外。500 {@code INTERNAL}（内部情報は返さない）。 */

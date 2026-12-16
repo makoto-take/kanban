@@ -51,7 +51,7 @@ class CardControllerTest {
     private CardDto sampleCard() {
         return new CardDto(CARD_ID, "ログイン画面の実装", "フォーム検証を入れる", Priority.HIGH,
                 List.of("ui"), "tanaka", LocalDate.parse("2026-12-20"),
-                Instant.parse("2026-12-10T02:11:00Z"), Instant.parse("2026-12-13T09:20:04Z"));
+                Instant.parse("2026-12-10T02:11:00Z"), Instant.parse("2026-12-13T09:20:04Z"), null);
     }
 
     @Test

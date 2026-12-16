@@ -28,7 +28,8 @@ public record UpdateCardRequest(
         List<@NotBlank @Size(max = Label.MAX_NAME_LENGTH) String> labels,
         @Size(max = Card.ASSIGNEE_MAX_LENGTH) String assignee,
         @PastOrPresent LocalDate dueDate,
-        List<@Pattern(regexp = "description|labels|priority|assignee|dueDate") String> clear,
+        CardSourceDto source,
+        List<@Pattern(regexp = "description|labels|priority|assignee|dueDate|source") String> clear,
         Long expectedVersion) {
 }
 

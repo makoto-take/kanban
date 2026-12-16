@@ -22,7 +22,7 @@ import java.util.List;
 public record KanbanProperties(
         @DefaultValue("kanban-data.json") Path dataFile,
         @DefaultValue("My Board") String boardName,
-        @DefaultValue("1") int schemaVersion,
+        @DefaultValue("2") int schemaVersion,
         @DefaultValue("1MB") DataSize maxRequestBodySize,
         @DefaultValue({"未着手", "進行中", "完了"}) List<String> defaultColumns,
         @DefaultValue("json") Persistence persistence,

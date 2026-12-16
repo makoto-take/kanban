@@ -21,5 +21,6 @@ public record CardDto(
         String assignee,
         LocalDate dueDate,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        CardSourceDto source) {
 }

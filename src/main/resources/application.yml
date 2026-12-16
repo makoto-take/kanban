@@ -33,7 +33,8 @@ spring:
 kanban:
   data-file: ${KANBAN_DATA:kanban-data.json}
   board-name: My Board
-  schema-version: 1
+  # v2 でカードに外部参照（source: Redmine 連携など）を追加。v1 ファイルはそのままで読める（BoardMigrations）。
+  schema-version: ${KANBAN_SCHEMA_VERSION:2}
   max-request-body-size: 1MB
   persistence: ${KANBAN_PERSISTENCE:json}
   import-from-json: true
@@ -41,6 +42,53 @@ kanban:
     - 未着手
     - 進行中
     - 完了
+  # ---------------------------------------------------------------- Redmine 連携
+  # 片方向（Redmine → ボード）のインポート。base-url と api-key が揃った時だけ有効になり、
+  # 未設定の間は /api/redmine/* が 503 REDMINE_NOT_CONFIGURED を返すだけでボード機能は影響を受けない。
+  # 起動例:
+  #   $env:REDMINE_URL='https://redmine.example.com'; $env:REDMINE_API_KEY='<アクセストークン>'
+  #   .\mvnw.cmd spring-boot:run
+  redmine:
+    enabled: ${REDMINE_ENABLED:true}
+    base-url: ${REDMINE_URL:}
+    api-key: ${REDMINE_API_KEY:}
+    project-id: ${REDMINE_PROJECT:}
+    import-label: redmine
+    max-issues: 50
+    per-page: 25
+    connect-timeout: 3s
+    read-timeout: 10s
+    # 映射先の列が無ければ作る（F5 の DUPLICATE_COLUMN を避けるため既定は off）
+    create-missing-columns: false
+    # 既に取り込んだ課題（同一 ID）の内容を再取り込みで更新するか
+    update-existing: true
+    # Redmine Webhook 受信の共有トークン（未設定なら webhook 受信は無効）
+    webhook-token: ${REDMINE_WEBHOOK_TOKEN:}
+    # Redmine のステータス名 → 取り込み先列（キーは大小無視で一致を見る）。
+    # ★ キーは必ず "[...]" の角括弧で囲むこと。Spring Boot の relaxed binding は
+    #   属性名として不正な文字（日本語・スペースなど）をキーから除去するため、
+    #   角括弧なしだと "新規" などのキーが丸ごと消える（"In Progress" → "InProgress" にもなる）。
+    status-columns:
+      "[新規]": 未着手
+      "[担当決定]": 未着手
+      "[進行中]": 進行中
+      "[レビュー]": 進行中
+      "[解決]": 完了
+      "[クローズ]": 完了
+      "[New]": 未着手
+      "[In Progress]": 進行中
+      "[Resolved]": 完了
+      "[Closed]": 完了
+    # Redmine の優先度名 → 本アプリの Priority（未登録名は名称ヒューリスティックで推定）
+    priority-mapping:
+      "[即時対応]": URGENT
+      "[Urgent]": URGENT
+      "[高]": HIGH
+      "[High]": HIGH
+      "[中]": MEDIUM
+      "[Normal]": MEDIUM
+      "[低]": LOW
+      "[Low]": LOW
 
 management:
   endpoints:

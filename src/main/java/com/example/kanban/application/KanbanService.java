@@ -2,9 +2,12 @@ package com.example.kanban.application;
 
 import com.example.kanban.application.dto.BoardDto;
 import com.example.kanban.application.dto.CardDto;
+import com.example.kanban.application.dto.CardSourceDto;
 import com.example.kanban.application.dto.ColumnDto;
 import com.example.kanban.application.dto.CreateCardRequest;
 import com.example.kanban.application.dto.CreateColumnRequest;
+import com.example.kanban.application.dto.ExternalImportCommand;
+import com.example.kanban.application.dto.ImportSummaryDto;
 import com.example.kanban.application.dto.LabelUsageDto;
 import com.example.kanban.application.dto.MoveColumnRequest;
 import com.example.kanban.application.dto.MoveRequest;
@@ -14,11 +17,15 @@ import com.example.kanban.config.KanbanProperties;
 import com.example.kanban.domain.Board;
 import com.example.kanban.domain.Card;
 import com.example.kanban.domain.CardId;
+import com.example.kanban.domain.CardSource;
 import com.example.kanban.domain.Column;
 import com.example.kanban.domain.ColumnId;
 import com.example.kanban.domain.Label;
 import com.example.kanban.domain.Priority;
+import com.example.kanban.domain.exception.DomainException;
 import com.example.kanban.domain.exception.NotFoundException;
+import com.example.kanban.domain.exception.ValidationException;
+import com.example.kanban.domain.exception.WipLimitException;
 import com.example.kanban.persistence.BoardMapper;
 import com.example.kanban.persistence.KanbanRepository;
 import com.example.kanban.persistence.PersistenceException;
@@ -36,6 +43,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
@@ -182,7 +190,16 @@ public class KanbanService {
                     ? null
                     : (request.dueDate() == null ? current.dueDate() : request.dueDate());
 
-            return mapper.toDto(board.updateCard(cardId, title, description, priority, labels, assignee, dueDate));
+            return mapper.toDto(board.updateCard(
+                    cardId,
+                    title,
+                    description,
+                    priority,
+                    labels,
+                    assignee,
+                    dueDate,
+                    toSource(request.source()),
+                    clear.contains("source")));
         });
     }
 
@@ -250,6 +267,120 @@ public class KanbanService {
         });
     }
 
+    // ------------------------------------------------------- 外部システム取り込み
+
+    /**
+     * 外部システム（Redmine など）からカードを一括取り込みする（片方向インポート）。
+     *
+     * <p>1 回の呼び出しで 1 回の write-through 保存にまとめるため、{@code version} の進みは
+     * 「実際に適用した変更数」になる（取り込み自体は幂等: 同一外部参照の再取り込みは更新 or スキップ）。
+     * WIP 上限に当たった件は {@code WIP_SKIPPED} として計上するだけで、既存カードを追い出さない（F6）。
+     */
+    public ImportSummaryDto importExternal(List<ExternalImportCommand> commands,
+                                           boolean createMissingColumns,
+                                           boolean updateExisting,
+                                           Long expectedVersion) {
+        return mutate(board -> {
+            board.assertVersion(expected(expectedVersion));
+            List<ExternalImportCommand> effective = commands == null ? List.of() : commands;
+            List<ImportSummaryDto.ImportItemDto> items = new ArrayList<>();
+            List<String> columnsCreated = new ArrayList<>();
+            int created = 0;
+            int updated = 0;
+            int skipped = 0;
+            int wipSkipped = 0;
+            int failed = 0;
+
+            for (ExternalImportCommand command : effective) {
+                String sourceId = command.source() == null ? "?" : command.source().display();
+                try {
+                    ColumnId columnId = resolveImportColumn(board, command, createMissingColumns, columnsCreated);
+                    Board.CardImport result = board.importCard(
+                            command.source(),
+                            columnId,
+                            command.title(),
+                            command.description(),
+                            command.priority(),
+                            command.labels(),
+                            command.assignee(),
+                            command.dueDate(),
+                            updateExisting);
+                    String columnTitle = board.column(resultCardColumn(board, result))
+                            .map(Column::title)
+                            .orElse(command.columnTitle());
+                    switch (result.outcome()) {
+                        case CREATED -> {
+                            created++;
+                            items.add(new ImportSummaryDto.ImportItemDto(
+                                    sourceId, "CREATED", result.cardId().value(), columnTitle, null));
+                        }
+                        case UPDATED -> {
+                            updated++;
+                            items.add(new ImportSummaryDto.ImportItemDto(
+                                    sourceId, "UPDATED", result.cardId().value(), columnTitle, null));
+                        }
+                        default -> {
+                            skipped++;
+                            items.add(new ImportSummaryDto.ImportItemDto(
+                                    sourceId, "SKIPPED", result.cardId().value(), columnTitle, "already imported"));
+                        }
+                    }
+                } catch (WipLimitException ex) {
+                    wipSkipped++;
+                    items.add(new ImportSummaryDto.ImportItemDto(
+                            sourceId, "WIP_SKIPPED", null, command.columnTitle(), ex.getMessage()));
+                } catch (DomainException ex) {
+                    failed++;
+                    items.add(new ImportSummaryDto.ImportItemDto(
+                            sourceId, "FAILED", null, command.columnTitle(), ex.getMessage()));
+                }
+            }
+            return new ImportSummaryDto(
+                    effective.size(), created, updated, skipped, wipSkipped, failed,
+                    List.copyOf(columnsCreated), board.version(), List.copyOf(items));
+        });
+    }
+
+    /** 外部参照に紐づくカード ID（取り込み済み表示用）。無ければ空。 */
+    public Optional<CardId> cardIdForSource(CardSource source) {
+        lock.readLock().lock();
+        try {
+            return board.cardBySource(source).map(Card::id);
+        } finally {
+            lock.readLock().unlock();
+        }
+    }
+
+    /** 取り込み先列を決める（タイトル一致 → 無ければ既定列 or 自動作成）。 */
+    private static ColumnId resolveImportColumn(Board board,
+                                                ExternalImportCommand command,
+                                                boolean createMissingColumns,
+                                                List<String> columnsCreated) {
+        String title = command.columnTitle();
+        if (title == null || title.isBlank()) {
+            return firstColumnId(board);
+        }
+        Optional<Column> existing = board.columnByTitle(title);
+        if (existing.isPresent()) {
+            return existing.get().id();
+        }
+        if (!createMissingColumns) {
+            return firstColumnId(board);
+        }
+        Column column = board.addColumn(title, 0, Integer.MAX_VALUE);
+        columnsCreated.add(column.title());
+        return column.id();
+    }
+
+    /** 取り込まれたカードが所属する列（結果サマリーに載せるため）。 */
+    private static ColumnId resultCardColumn(Board board, Board.CardImport result) {
+        return board.columns().stream()
+                .filter(column -> column.card(result.cardId()).isPresent())
+                .map(Column::id)
+                .findFirst()
+                .orElse(null);
+    }
+
     // ------------------------------------------------------------- 内部ヘルパー
 
     /** writeLock を取ってドメイン操作を適用し、write-through 保存する（7. / 6.2-2）。 */
@@ -286,6 +417,17 @@ public class KanbanService {
     /** {@code expectedVersion} 未指定は「検証しない」意味（負値で表現する）。 */
     private static long expected(Long expectedVersion) {
         return expectedVersion == null ? -1L : expectedVersion;
+    }
+
+    /** リクエストの外部参照をドメイン値へ。{@code null} は「変更なし」。 */
+    private static CardSource toSource(CardSourceDto dto) {
+        if (dto == null) {
+            return null;
+        }
+        if (dto.type() == null || dto.type().isBlank() || dto.id() == null || dto.id().isBlank()) {
+            throw new ValidationException("source requires both type and id");
+        }
+        return new CardSource(dto.type(), dto.id(), dto.url());
     }
 
     private static String mergeText(String requested, boolean cleared, String current) {

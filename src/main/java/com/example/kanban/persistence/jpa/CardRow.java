@@ -64,6 +64,16 @@ public class CardRow {
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
+    /** 外部システム参照（Redmine 連携など）。{@code (sourceType, sourceId)} で一意。 */
+    @Column(name = "source_type", length = 20)
+    private String sourceType;
+
+    @Column(name = "source_id", length = 100)
+    private String sourceId;
+
+    @Column(name = "source_url", length = 500)
+    private String sourceUrl;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "kanban_card_label", joinColumns = @JoinColumn(name = "card_id"))
     @OrderColumn(name = "label_index")
@@ -164,5 +174,29 @@ public class CardRow {
 
     public List<String> getLabels() {
         return labels;
+    }
+
+    public String getSourceType() {
+        return sourceType;
+    }
+
+    public void setSourceType(String sourceType) {
+        this.sourceType = sourceType;
+    }
+
+    public String getSourceId() {
+        return sourceId;
+    }
+
+    public void setSourceId(String sourceId) {
+        this.sourceId = sourceId;
+    }
+
+    public String getSourceUrl() {
+        return sourceUrl;
+    }
+
+    public void setSourceUrl(String sourceUrl) {
+        this.sourceUrl = sourceUrl;
     }
 }

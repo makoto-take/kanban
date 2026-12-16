@@ -206,10 +206,24 @@ public final class Board {
                         String assignee,
                         LocalDate dueDate,
                         int index) {
+        return addCard(columnId, title, description, priority, labelNames, assignee, dueDate, index, null);
+    }
+
+    /** 外部参照（{@link CardSource}）を張ってカードを追加する（Redmine インポートなど）。 */
+    public Card addCard(ColumnId columnId,
+                        String title,
+                        String description,
+                        Priority priority,
+                        Collection<String> labelNames,
+                        String assignee,
+                        LocalDate dueDate,
+                        int index,
+                        CardSource source) {
         Column column = requireColumn(columnId);
         column.assertCanAccept(1);
         Instant now = Instant.now();
         Card card = Card.create(title, description, priority, labelNames, assignee, dueDate, now);
+        card.attachSource(source);
         column.addCard(card, normalizeIndex(index, column.size()));
         touch(now);
         return card;
@@ -223,9 +237,32 @@ public final class Board {
                            Collection<String> labelNames,
                            String assignee,
                            LocalDate dueDate) {
+        return updateCard(cardId, title, description, priority, labelNames, assignee, dueDate, null, false);
+    }
+
+    /**
+     * カードの部分更新＋外部参照の張り替え／解除（Redmine 連携）。
+     *
+     * <p>{@code source} と {@code clearSource} のどちらが効いても版数の進みは 1 回のままとする
+     * （1 リクエスト = 1 進捗という F9 の前提を守るため）。
+     */
+    public Card updateCard(CardId cardId,
+                           String title,
+                           String description,
+                           Priority priority,
+                           Collection<String> labelNames,
+                           String assignee,
+                           LocalDate dueDate,
+                           CardSource source,
+                           boolean clearSource) {
         Card card = requireCard(cardId);
         Instant now = Instant.now();
         card.apply(title, description, priority, labelNames, assignee, dueDate);
+        if (clearSource) {
+            card.clearSource();
+        } else if (source != null) {
+            card.attachSource(source);
+        }
         card.touch(now);
         touch(now);
         return card;
@@ -262,6 +299,101 @@ public final class Board {
         card.touch(now);
         touch(now);
         return card;
+    }
+
+    // ------------------------------------------------------- 外部参照（連携）
+
+    /** 外部参照でカードを検索する（取り込みの冪等性判定に使う）。 */
+    public Optional<Card> cardBySource(CardSource source) {
+        if (source == null) {
+            return Optional.empty();
+        }
+        return columns.stream()
+                .flatMap(column -> column.cards().stream())
+                .filter(card -> card.sameSource(source))
+                .findFirst();
+    }
+
+    public Optional<Column> columnByTitle(String title) {
+        if (title == null || title.isBlank()) {
+            return Optional.empty();
+        }
+        String needle = title.trim();
+        return columns.stream().filter(column -> column.title().equals(needle)).findFirst();
+    }
+
+    /**
+     * 外部システム（Redmine など）からカードを取り込む（片方向インポート）。
+     *
+     * <p>判定順:
+     * <ol>
+     *   <li>{@code source} 一致のカードがあれば、{@code updateExisting = true} のとき内容だけ更新する
+     *       （列・順序は動かさない。ユーザーが配置を変えた可能性があるため）</li>
+     *   <li>{@code source} 一致のカードがあり {@code updateExisting = false} なら {@link ImportOutcome#SKIPPED}</li>
+     *   <li>一致するカードが無ければ新規作成する（作成時のみ WIP 上限を検査する。F6）</li>
+     * </ol>
+     * WIP 上限超過の {@link WipLimitException} は呼び出し側で捕捉して 1 件だけスキップできる。
+     */
+    public CardImport importCard(CardSource source,
+                                 ColumnId columnId,
+                                 String title,
+                                 String description,
+                                 Priority priority,
+                                 Collection<String> labelNames,
+                                 String assignee,
+                                 LocalDate dueDate,
+                                 boolean updateExisting) {
+        Objects.requireNonNull(source, "source");
+        Optional<Card> existing = cardBySource(source);
+        if (existing.isPresent()) {
+            if (!updateExisting) {
+                return new CardImport(ImportOutcome.SKIPPED, existing.get().id());
+            }
+            Card card = existing.get();
+            card.apply(title, description, priority, mergeImportedLabels(card, labelNames), assignee, dueDate);
+            Instant now = Instant.now();
+            card.touch(now);
+            touch(now);
+            return new CardImport(ImportOutcome.UPDATED, card.id());
+        }
+        Card created = addCard(columnId, title, description, priority, labelNames, assignee, dueDate,
+                Integer.MAX_VALUE, source);
+        return new CardImport(ImportOutcome.CREATED, created.id());
+    }
+
+    /** カードの外部参照を張り替える（{@code null} で解除）。F3 の PATCH から使う。 */
+    public Card setCardSource(CardId cardId, CardSource source) {
+        Card card = requireCard(cardId);
+        if (source == null) {
+            card.clearSource();
+        } else {
+            card.attachSource(source);
+        }
+        Instant now = Instant.now();
+        card.touch(now);
+        touch(now);
+        return card;
+    }
+
+    /** 取り込み由来のラベルを既存ラベルへ重ねる（手で付けたラベルは消さない）。 */
+    private static List<String> mergeImportedLabels(Card card, Collection<String> imported) {
+        Set<String> merged = new LinkedHashSet<>(card.labelNames());
+        if (imported != null) {
+            merged.addAll(imported);
+        }
+        List<String> labels = List.copyOf(merged);
+        return labels.size() > Label.MAX_PER_CARD ? labels.subList(0, Label.MAX_PER_CARD) : labels;
+    }
+
+    /** 取り込み結果。 */
+    public enum ImportOutcome {
+        CREATED,
+        UPDATED,
+        SKIPPED
+    }
+
+    /** 1 件の取り込み結果（カード ID は新規作成時は新生成分、既存時は既存分）。 */
+    public record CardImport(ImportOutcome outcome, CardId cardId) {
     }
 
     // ------------------------------------------------------------------- 列

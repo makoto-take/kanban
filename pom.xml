@@ -48,6 +48,13 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Redmine 連携（片方向インポート）が使う RestClient / RestClient.Builder。
+             Boot 4 では http client 系が別スターターへ分離されているため明示的に追加する。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-restclient</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
@@ -59,11 +66,11 @@
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- Boot 4: TestRestTemplate は resttestclient 側にあるが、RestTemplateBuilder は
-             spring-boot-restclient へ分離された。E2E（@SpringBootTest + TestRestTemplate）に必要。 -->
+        <!-- Boot 4: TestRestTemplate は spring-boot-resttestclient モジュール（スターターは存在しない）。
+             E2E（@SpringBootTest + TestRestTemplate）に必要。 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-restclient</artifactId>
+            <artifactId>spring-boot-resttestclient</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

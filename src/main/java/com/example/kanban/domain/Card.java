@@ -33,6 +33,7 @@ public final class Card {
     private Priority priority;
     private String assignee;
     private LocalDate dueDate;
+    private CardSource source;
 
     private Card(CardId id, Instant createdAt, Instant updatedAt) {
         this.id = Objects.requireNonNull(id, "id");
@@ -75,10 +76,25 @@ public final class Card {
                                LocalDate dueDate,
                                Instant createdAt,
                                Instant updatedAt) {
+        return restore(id, title, description, priority, labelNames, assignee, dueDate, createdAt, updatedAt, null);
+    }
+
+    /** 外部参照（{@link CardSource}）付きで復元する（Redmine インポート済みカードなど）。 */
+    public static Card restore(CardId id,
+                               String title,
+                               String description,
+                               Priority priority,
+                               List<String> labelNames,
+                               String assignee,
+                               LocalDate dueDate,
+                               Instant createdAt,
+                               Instant updatedAt,
+                               CardSource source) {
         Objects.requireNonNull(createdAt, "createdAt");
         Objects.requireNonNull(updatedAt, "updatedAt");
         Card card = new Card(id, createdAt, updatedAt);
         card.apply(title, description, priority, labelNames, assignee, dueDate);
+        card.source = source;
         return card;
     }
 
@@ -146,6 +162,25 @@ public final class Card {
 
     public Instant createdAt() {
         return createdAt;
+    }
+
+    /** 外部システム参照（未設定なら {@code null}）。Redmine 連携では {@link CardSource#REDMINE}。 */
+    public CardSource source() {
+        return source;
+    }
+
+    /** 外部参照を張り替える（インポートの再取り込み・手動リンク）。{@code null} は解除。 */
+    public void attachSource(CardSource source) {
+        this.source = source;
+    }
+
+    public void clearSource() {
+        this.source = null;
+    }
+
+    /** 参照付きで外部システム由来の更新を適用する（既存カードの列・順序は変えない）。 */
+    public boolean sameSource(CardSource other) {
+        return source != null && other != null && source.equals(other);
     }
 
     public Instant updatedAt() {

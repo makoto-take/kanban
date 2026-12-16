@@ -4,9 +4,11 @@ import com.example.kanban.config.KanbanProperties;
 import com.example.kanban.domain.Board;
 import com.example.kanban.domain.Card;
 import com.example.kanban.domain.CardId;
+import com.example.kanban.domain.CardSource;
 import com.example.kanban.domain.Column;
 import com.example.kanban.domain.ColumnId;
 import com.example.kanban.domain.Priority;
+import com.example.kanban.domain.exception.ValidationException;
 import com.example.kanban.persistence.JsonFileKanbanRepository;
 import com.example.kanban.persistence.KanbanRepository;
 import com.example.kanban.persistence.PersistenceException;
@@ -148,7 +150,20 @@ public class JpaKanbanRepository implements KanbanRepository {
                 row.getAssignee(),
                 row.getDueDate(),
                 row.getCreatedAt(),
-                row.getUpdatedAt());
+                row.getUpdatedAt(),
+                toSource(row));
+    }
+
+    /** {@code (source_type, source_id)} が揃っている場合だけ外部参照として復元する。 */
+    private static CardSource toSource(CardRow row) {
+        if (row.getSourceType() == null || row.getSourceId() == null) {
+            return null;
+        }
+        try {
+            return new CardSource(row.getSourceType(), row.getSourceId(), row.getSourceUrl());
+        } catch (ValidationException ex) {
+            throw new PersistenceException("invalid persisted card source row " + row.getId() + ": " + ex.getMessage(), ex);
+        }
     }
     // ------------------------------------------------------------------- 書き込み
 
@@ -226,6 +241,10 @@ public class JpaKanbanRepository implements KanbanRepository {
                 row.setDueDate(card.dueDate());
                 row.setUpdatedAt(card.updatedAt());
                 row.setSortOrder(index);
+                CardSource source = card.source();
+                row.setSourceType(source == null ? null : source.type());
+                row.setSourceId(source == null ? null : source.id());
+                row.setSourceUrl(source == null ? null : source.url());
                 row.getLabels().clear();
                 row.getLabels().addAll(card.labelNames());
                 toWrite.add(row);

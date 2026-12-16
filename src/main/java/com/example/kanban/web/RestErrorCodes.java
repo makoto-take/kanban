@@ -13,6 +13,9 @@ public final class RestErrorCodes {
     public static final String LAST_COLUMN = "LAST_COLUMN";
     public static final String COLUMN_NOT_EMPTY = "COLUMN_NOT_EMPTY";
     public static final String PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE";
+    public static final String REDMINE_NOT_CONFIGURED = "REDMINE_NOT_CONFIGURED";
+    public static final String REDMINE_UNAVAILABLE = "REDMINE_UNAVAILABLE";
+    public static final String REDMINE_UNAUTHORIZED = "REDMINE_UNAUTHORIZED";
     public static final String INTERNAL = "INTERNAL";
 
     private RestErrorCodes() {

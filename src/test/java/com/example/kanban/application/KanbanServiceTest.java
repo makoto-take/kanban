@@ -101,7 +101,7 @@ class KanbanServiceTest {
 
         CardDto created = createCard("A", todo.value());
         service.updateCard(new CardId(created.id()),
-                new UpdateCardRequest("B", null, null, null, null, null, null, null));
+                new UpdateCardRequest("B", null, null, null, null, null, null, null, null));
 
         BoardDto after = service.boardSnapshot(null, null, null, null);
         assertThat(after.version()).isEqualTo(start + 2);
@@ -158,7 +158,7 @@ class KanbanServiceTest {
                 todo.value(), null, null));
 
         CardDto patched = service.updateCard(new CardId(created.id()), new UpdateCardRequest(
-                null, null, null, null, null, null, List.of("labels", "dueDate"), null));
+                null, null, null, null, null, null, null, List.of("labels", "dueDate"), null));
 
         assertThat(patched.title()).isEqualTo("A");
         assertThat(patched.description()).isEqualTo("desc");
@@ -174,7 +174,7 @@ class KanbanServiceTest {
         CardId missing = CardId.random();
 
         assertThatThrownBy(() -> service.updateCard(missing,
-                new UpdateCardRequest("x", null, null, null, null, null, null, null)))
+                new UpdateCardRequest("x", null, null, null, null, null, null, null, null)))
                 .isInstanceOf(NotFoundException.class);
         assertThatThrownBy(() -> service.deleteCard(missing, null)).isInstanceOf(NotFoundException.class);
     }

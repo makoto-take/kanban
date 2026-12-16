@@ -2,13 +2,16 @@ package com.example.kanban.persistence;
 
 import com.example.kanban.application.dto.BoardDto;
 import com.example.kanban.application.dto.CardDto;
+import com.example.kanban.application.dto.CardSourceDto;
 import com.example.kanban.application.dto.ColumnDto;
 import com.example.kanban.domain.Board;
 import com.example.kanban.domain.Card;
 import com.example.kanban.domain.CardId;
+import com.example.kanban.domain.CardSource;
 import com.example.kanban.domain.Column;
 import com.example.kanban.domain.ColumnId;
 import com.example.kanban.domain.Priority;
+import com.example.kanban.domain.exception.ValidationException;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -70,7 +73,23 @@ public class BoardMapper {
                 card.assignee(),
                 card.dueDate(),
                 card.createdAt(),
-                card.updatedAt());
+                card.updatedAt(),
+                toDto(card.source()));
+    }
+
+    private static CardSourceDto toDto(CardSource source) {
+        return source == null ? null : new CardSourceDto(source.type(), source.id(), source.url());
+    }
+
+    private static CardSource toDomain(CardSourceDto dto) {
+        if (dto == null || (dto.type() == null && dto.id() == null)) {
+            return null;
+        }
+        try {
+            return new CardSource(dto.type(), dto.id(), dto.url());
+        } catch (ValidationException ex) {
+            throw new PersistenceException("invalid persisted card source: " + ex.getMessage(), ex);
+        }
     }
 
     /** DTO（＝ファイル内容）からドメインを再構築する。 */
@@ -104,7 +123,8 @@ public class BoardMapper {
                 dto.assignee(),
                 dto.dueDate(),
                 dto.createdAt(),
-                dto.updatedAt());
+                dto.updatedAt(),
+                toDomain(dto.source()));
     }
 
     private static UUID requireId(UUID id, String what) {
